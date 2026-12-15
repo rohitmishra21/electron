@@ -101,7 +101,7 @@ const readChunk = (provider, json) => {
  * Streams an answer. Calls onDelta(textPiece) as text arrives and resolves
  * with { text, truncated }. Throws Error (with .status for HTTP errors).
  */
-const streamAnswer = async ({ provider, apiKey, model, systemPrompt, history, question, signal, onDelta }) => {
+const streamAnswer = async ({ provider, apiKey, model, systemPrompt, history, question, signal, onDelta, onHead }) => {
   const { url, body } = buildRequest(provider, model, systemPrompt, history, question);
   const controller = linkedController(signal);
 
@@ -126,6 +126,12 @@ const streamAnswer = async ({ provider, apiKey, model, systemPrompt, history, qu
       body: JSON.stringify(body),
       signal: controller.signal,
     });
+
+    // Rate-limit headers arrive with every response, success or not. Pass them
+    // up so the caller can show the user how much quota is left.
+    const headerMap = {};
+    response.headers.forEach((value, key) => { headerMap[key.toLowerCase()] = value; });
+    onHead?.(headerMap, response.status);
 
     if (!response.ok) {
       const text = await response.text();

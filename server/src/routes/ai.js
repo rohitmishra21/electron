@@ -5,6 +5,8 @@ const { usableProviders } = require('../ai/providerStore');
 const { streamAnswer, transcribe } = require('../ai/client');
 const { shouldFailOver } = require('../ai/failover');
 const { buildSystemPrompt } = require('../ai/prompt');
+const { buildCopilotSystemPrompt } = require('../ai/copilotPrompt');
+const { parseRateLimitHeaders } = require('../ai/quota');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -23,7 +25,24 @@ const cleanHistory = (history) => (Array.isArray(history) ? history : [])
   .filter((t) => t.question && t.answer);
 
 /**
- * POST /api/ai/ask  { question, history?, resume? }
+ * GET /api/ai/providers
+ * The providers the admin has enabled with a key, and the model each one uses.
+ * Only public details are returned, never a key.
+ */
+router.get('/providers', asyncHandler(async (_req, res) => {
+  const list = await usableProviders();
+  res.json({
+    providers: list.map(({ provider, model }) => ({
+      id: provider.id,
+      label: provider.label,
+      audio: provider.audio,
+      model,
+    })),
+  });
+}));
+
+/**
+ * POST /api/ai/ask  { question, history?, resume?, providerId? }
  *
  * Streams NDJSON, one JSON object per line:
  *   {"type":"start","provider":"Groq","model":"..."}
@@ -40,10 +59,16 @@ router.post('/ask', asyncHandler(async (req, res) => {
   const resume = String(req.body?.resume || '').slice(0, MAX_RESUME);
   const history = cleanHistory(req.body?.history);
 
-  const candidates = await usableProviders();
-  if (!candidates.length) {
+  const found = await usableProviders();
+  if (!found.length) {
     return res.status(503).json({ error: 'No AI provider is configured yet. Ask the admin to add a key.' });
   }
+  // The provider the user picked goes first; the rest stay as fallbacks.
+  const preferred = String(req.body?.providerId || '');
+  const candidates = [
+    ...found.filter((c) => c.provider.id === preferred),
+    ...found.filter((c) => c.provider.id !== preferred),
+  ];
 
   res.status(200);
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -56,11 +81,22 @@ router.post('/ask', asyncHandler(async (req, res) => {
   res.on('close', () => { if (!res.writableEnded) controller.abort(); });
 
   const send = (obj) => { if (!res.writableEnded) res.write(`${JSON.stringify(obj)}\n`); };
-  const systemPrompt = buildSystemPrompt(resume);
+  // The copilot app sends mode 'copilot' and gets its own prompt and framing.
+  // Other callers (the practice app) keep the coach prompt.
+  const copilotMode = req.body?.mode === 'copilot';
+  const systemPrompt = copilotMode ? buildCopilotSystemPrompt(resume) : buildSystemPrompt(resume);
+  const askedText = copilotMode ? `The interviewer asked this question: ${question}` : question;
 
   for (let i = 0; i < candidates.length; i += 1) {
     const { provider, apiKey, model } = candidates[i];
     let streamed = false;
+    let rateHeaders = null;
+    // Quota is sent before the answer ends, so the copilot can show it.
+    const sendQuota = () => {
+      if (copilotMode && rateHeaders) {
+        send({ type: 'quota', report: parseRateLimitHeaders(rateHeaders, provider) });
+      }
+    };
     send({ type: 'start', provider: provider.label, model });
 
     try {
@@ -70,14 +106,17 @@ router.post('/ask', asyncHandler(async (req, res) => {
         model,
         systemPrompt,
         history,
-        question,
+        question: askedText,
         signal: controller.signal,
         onDelta: (text) => { streamed = true; send({ type: 'delta', text }); },
+        onHead: (headers) => { rateHeaders = headers; },
       });
+      sendQuota();
       send({ type: 'done', truncated: result.truncated });
       return res.end();
     } catch (err) {
       if (controller.signal.aborted) return res.end();
+      sendQuota();
 
       const next = candidates[i + 1];
       // Only switch provider if nothing has reached the user yet.
