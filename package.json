@@ -1,6 +1,6 @@
 {
   "name": "electron-desktop-app",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "Interview Practice desktop app: practice interview questions with AI sample answers and tips",
   "main": "main.js",
   "scripts": {
@@ -9,10 +9,11 @@
     "dev:vite": "vite --port 5199 --strictPort",
     "dev:electron": "electron .",
     "build": "vite build",
-    "dist": "vite build && electron-builder --config.directories.output=C:/builds/interview-copilot",
+    "dist": "vite build && electron-builder",
     "server": "npm --prefix server run dev",
     "server:memory": "npm --prefix server run dev:memory",
-    "admin": "npm --prefix admin run dev"
+    "admin": "npm --prefix admin run dev",
+    "admin:live": "npm --prefix admin run build && npm --prefix admin run preview"
   },
   "build": {
     "appId": "com.interviewpractice.app",

@@ -52,20 +52,28 @@ First steps:
 3. **Users**: add a user.
 4. Log in to the desktop app with that user.
 
+## Live backend
+
+`https://electron-tja0.onrender.com` (Render free plan, `render.yaml`). The free plan
+sleeps after 15 idle minutes, so the first request after that takes ~50 seconds.
+
 ## Build the Windows installer
 
 ```
 npm run dist
 ```
 
-The backend URL is fixed at build time. Before building for real users:
-- set `VITE_API_URL=https://your-api.example.com` in a root `.env` file
-- add that https address to `connect-src` in `index.html`
+The installer appears in `dist-electron/`. Production builds (the .exe, and
+`npm --prefix admin run build`) use the live backend from `.env.production`;
+`npm run dev` keeps using `http://localhost:5000`.
 
-## Hosting later
+If the backend URL ever changes, update both `.env.production` files and the
+`connect-src` list in `index.html`, then rebuild.
 
-- Server: any Node host (Render, Railway, VPS). Set `HOST=0.0.0.0`, and set the same `.env`
-  values in the host's settings. Keep `ENCRYPTION_KEY` the same, or saved provider keys become unreadable.
-- Database: MongoDB Atlas free tier.
-- Admin panel: `npm --prefix admin run build`, then host `admin/dist` as a static site
-  (set `VITE_API_URL` before building).
+## Hosting notes
+
+- Server env on Render: paste `server/.env.render` (gitignored) via Environment > Add from .env.
+  Keep `ENCRYPTION_KEY` the same everywhere, or saved provider keys become unreadable.
+- Database: MongoDB Atlas (Network Access must allow `0.0.0.0/0` for Render).
+- Admin panel: run it locally with `npm run admin` (it talks to localhost in dev), or
+  `npm --prefix admin run build` and host `admin/dist` as a static site; that build uses the live backend.
