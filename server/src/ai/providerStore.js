@@ -35,10 +35,18 @@ const usableProviders = async ({ needsAudio = false } = {}) => {
     }));
 };
 
+// Plain-language note on how voice questions are turned into text.
+const speechToText = (p) => {
+  if (p.audio === 'whisper') return `Automatic: ${p.transcribeModel} (STT) turns the recording into text, then the chat model answers.`;
+  if (p.audio === 'inline') return 'Automatic: the selected chat model listens to the recording itself.';
+  return null;
+};
+
 const publicView = (p) => ({
   id: p.id,
   label: p.label,
   audio: p.audio,
+  speechToText: speechToText(p),
   keyUrl: p.keyUrl,
   defaultModel: p.defaultModel,
   hasKey: p.hasKey,

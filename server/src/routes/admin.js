@@ -5,7 +5,7 @@ const User = require('../models/User');
 const Provider = require('../models/Provider');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const asyncHandler = require('../utils/asyncHandler');
-const { CATALOG } = require('../ai/catalog');
+const { CATALOG, classifyModel } = require('../ai/catalog');
 const { listAllProviders, publicView } = require('../ai/providerStore');
 const { listModels } = require('../ai/client');
 const { encrypt, decrypt } = require('../utils/crypto');
@@ -100,7 +100,13 @@ router.put('/providers/:id', asyncHandler(async (req, res) => {
     doc.keyLast4 = key ? key.slice(-4) : '';
     if (!key) doc.enabled = false;
   }
-  if (typeof model === 'string') doc.model = model.trim();
+  if (typeof model === 'string') {
+    const kind = classifyModel(model).kind;
+    if (model.trim() && kind !== 'chat') {
+      return res.status(400).json({ error: `"${model}" is a ${kind.toUpperCase()} model and cannot answer questions. Pick a Chat model.` });
+    }
+    doc.model = model.trim();
+  }
   if (typeof priority === 'number' && Number.isFinite(priority)) doc.priority = Math.round(priority);
   if (typeof enabled === 'boolean') {
     if (enabled && !doc.apiKeyEnc) return res.status(400).json({ error: 'Add an API key before enabling this provider.' });

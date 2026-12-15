@@ -19,7 +19,7 @@ const CATALOG = {
     label: 'Groq',
     kind: 'openai',
     baseUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.1-8b-instant',
+    defaultModel: 'openai/gpt-oss-20b',
     audio: 'whisper',
     transcribeModel: 'whisper-large-v3-turbo',
     keyUrl: 'https://console.groq.com/keys',
@@ -46,4 +46,20 @@ const CATALOG = {
 
 const PROVIDER_IDS = Object.keys(CATALOG);
 
-module.exports = { CATALOG, PROVIDER_IDS };
+// What a model id is for, judged from its name (providers do not say it in
+// their model lists). Only 'chat' models can answer questions.
+//   chat   text in -> text out (writes the answers)
+//   stt    speech to text (turns a recording into the question)
+//   tts    text to speech (reads text aloud; this app does not use it)
+//   other  embeddings, moderation, images, ... (not usable here)
+const classifyModel = (id) => {
+  const name = String(id || '').toLowerCase();
+  if (/whisper|transcribe|speech-to-text|\bstt\b/.test(name)) return { kind: 'stt', reasoning: false };
+  if (/tts|orpheus|playai|text-to-speech|native-audio|-audio-|live/.test(name)) return { kind: 'tts', reasoning: false };
+  if (/embed|rerank|guard|moderat|imagen|image|veo|aqa|vision-only|lyria/.test(name)) return { kind: 'other', reasoning: false };
+  // Reasoning models "think" before answering: often smarter, always slower.
+  const reasoning = /gpt-oss|qwen3|qwq|deepseek-r1|thinking|reasoning|\bo[134]-|magistral/.test(name);
+  return { kind: 'chat', reasoning };
+};
+
+module.exports = { CATALOG, PROVIDER_IDS, classifyModel };

@@ -1,4 +1,5 @@
 // Talks to the AI providers. Only the server ever holds the API keys.
+const { classifyModel } = require('./catalog');
 const CONNECT_TIMEOUT_MS = 20000; // first byte must arrive within this
 const STALL_TIMEOUT_MS = 25000; // max silence between streamed chunks
 const ONE_SHOT_TIMEOUT_MS = 45000;
@@ -58,9 +59,13 @@ const buildRequest = (provider, model, systemPrompt, history, question) => {
       },
     };
   }
+  // Reasoning models spend hidden "thinking" tokens from the same budget;
+  // on Groq, keep that short so the visible answer is not cut off.
+  const extra = provider.id === 'groq' && classifyModel(model).reasoning ? { reasoning_effort: 'low' } : {};
   return {
     url: `${provider.baseUrl}/chat/completions`,
     body: {
+      ...extra,
       model,
       stream: true,
       max_tokens: MAX_OUTPUT_TOKENS,
@@ -195,17 +200,14 @@ const listModels = async (provider, apiKey) => {
   if (!response.ok) throw httpError(readErrorMessage(text, response.status, response.statusText), response.status);
   const data = JSON.parse(text);
 
-  if (provider.kind === 'gemini') {
-    return (data.models || [])
-      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map((m) => String(m.name || '').replace(/^models\//, ''))
-      .filter((id) => id && !/embedding|aqa|imagen|tts/i.test(id))
-      .sort();
-  }
-  return (data.data || [])
-    .map((m) => m.id)
-    .filter((id) => id && !/whisper|tts|speech|orpheus|playai|guard|embed|rerank|moderat/i.test(id))
-    .sort();
+  // Every model the key can see, each tagged with what it does (see classifyModel).
+  const ids = provider.kind === 'gemini'
+    ? (data.models || []).map((m) => String(m.name || '').replace(/^models\//, ''))
+    : (data.data || []).map((m) => m.id);
+
+  return [...new Set(ids.filter(Boolean))]
+    .map((id) => ({ id, ...classifyModel(id) }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 };
 
 // ---------------------------------------------------------------------------
