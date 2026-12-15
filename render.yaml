@@ -1,0 +1,29 @@
+# Render Blueprint: deploys the backend API from the server/ folder.
+# Secrets are NOT stored here (sync: false). Enter them in the Render dashboard.
+services:
+  - type: web
+    name: interview-practice-api
+    runtime: node
+    plan: free
+    rootDir: server
+    # --omit=dev skips mongodb-memory-server (a local-only test helper).
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGO_DB
+        value: interview_practice
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
