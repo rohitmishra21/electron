@@ -5,3 +5,5 @@ dist-electron/
 *.log
 .backup-*/
 .claude/
+server/.env.render
+.env.render
